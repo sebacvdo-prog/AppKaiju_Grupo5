@@ -26,6 +26,14 @@ val releaseApiUrl = providers.environmentVariable("KAIJU_RELEASE_API_BASE_URL")
         uri.toASCIIString().let { if (it.endsWith('/')) it else "$it/" }
     }
 
+val releaseApiToken = providers.environmentVariable("KAIJU_RELEASE_API_TOKEN")
+    .orNull?.trim()?.takeIf { it.isNotEmpty() }
+if (releaseApiUrl != null) {
+    require(releaseApiToken != null && releaseApiToken.matches(Regex("[A-Za-z0-9_-]{32,128}"))) {
+        "KAIJU_RELEASE_API_TOKEN debe contener una clave aleatoria de 32 a 128 caracteres base64url."
+    }
+}
+
 val demoTlsCertificate = providers.environmentVariable("KAIJU_DEMO_TLS_CERT")
     .orNull?.takeIf(String::isNotBlank)?.let { path ->
         val certificate = File(path)
@@ -59,6 +67,23 @@ val releaseStoreFile = if (releaseSigningVariables.values.any { it != null }) {
     null
 }
 
+// EFT firma con el mismo JKS externo, sin requerir URL/token de la variante release histórica.
+val eftSigningVariables = listOf(
+    "KAIJU_EFT_SIGNING_STORE_FILE", "KAIJU_EFT_SIGNING_STORE_PASSWORD",
+    "KAIJU_EFT_SIGNING_KEY_ALIAS", "KAIJU_EFT_SIGNING_KEY_PASSWORD"
+).associateWith { providers.environmentVariable(it).orNull?.takeIf(String::isNotEmpty) }
+val eftStoreFile = if (eftSigningVariables.values.any { it != null }) {
+    val missing = eftSigningVariables.filterValues { it == null }.keys
+    require(missing.isEmpty()) { "Faltan variables de firma EFT: ${missing.joinToString()}." }
+    val path = File(eftSigningVariables.getValue("KAIJU_EFT_SIGNING_STORE_FILE")!!)
+    require(path.isAbsolute) { "KAIJU_EFT_SIGNING_STORE_FILE debe ser una ruta absoluta." }
+    path.canonicalFile.also { store ->
+        require(store.isFile && !store.toPath().startsWith(rootDir.canonicalFile.toPath())) {
+            "El JKS de EFT debe existir fuera del repositorio."
+        }
+    }
+} else null
+
 android {
     namespace = "com.example.appkaiju_grupo5"
     compileSdk {
@@ -71,6 +96,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("boolean", "IS_EFT", "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -84,10 +110,20 @@ android {
             keyPassword = releaseSigningVariables.getValue("KAIJU_SIGNING_KEY_PASSWORD")
         }
     }
+    val eftSigning = eftStoreFile?.let { store ->
+        signingConfigs.create("kaijuEft") {
+            storeType = "JKS"
+            storeFile = store
+            storePassword = eftSigningVariables.getValue("KAIJU_EFT_SIGNING_STORE_PASSWORD")
+            keyAlias = eftSigningVariables.getValue("KAIJU_EFT_SIGNING_KEY_ALIAS")
+            keyPassword = eftSigningVariables.getValue("KAIJU_EFT_SIGNING_KEY_PASSWORD")
+        }
+    }
     buildTypes {
         release {
             releaseApiUrl?.let {
                 resValue("string", "kaiju_api_base_url", it)
+                resValue("string", "kaiju_api_token", releaseApiToken!!)
                 signingConfig = kaijuSigning
             }
             optimization {
@@ -100,6 +136,17 @@ android {
             applicationIdSuffix = ".demo"
             signingConfig = kaijuSigning
             resValue("string", "kaiju_api_base_url", "https://localhost:8443/")
+            resValue("string", "kaiju_api_token", "")
+        }
+        create("eftRelease") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".eft"
+            signingConfig = eftSigning
+            buildConfigField("boolean", "IS_EFT", "true")
+            resValue("string", "kaiju_api_base_url", "https://appkaiju-backend-production.up.railway.app/")
+            // Sobrescribe cualquier recurso heredado: la credencial EFT solo existe en memoria.
+            resValue("string", "kaiju_api_token", "")
         }
     }
     compileOptions {
@@ -109,6 +156,7 @@ android {
     buildFeatures {
         compose = true
         resValues = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -140,6 +188,10 @@ abstract class PrepararCertificadoDemo : DefaultTask() {
 }
 
 androidComponents {
+    // AGP 9 solo crea las pruebas del build type probado por defecto (debug).
+    beforeVariants(selector().all()) {
+        it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
     val demo = selector().withBuildType("demoRelease")
     beforeVariants(demo) { it.enable = demoTlsCertificate != null }
     demoTlsCertificate?.let { certificado ->
@@ -180,6 +232,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     testImplementation(libs.robolectric)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)

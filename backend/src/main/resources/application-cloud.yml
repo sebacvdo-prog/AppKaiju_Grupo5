@@ -1,0 +1,13 @@
+# EFT: activar SOLO en hosting con SPRING_PROFILES_ACTIVE=cloud.
+# Railway asigna PORT y proporciona variables de PostgreSQL.
+spring:
+  datasource:
+    url: ${KAIJU_DB_URL}
+    username: ${KAIJU_DB_USER}
+    password: ${KAIJU_DB_PASSWORD}
+    hikari:
+      connection-timeout: 3000
+      validation-timeout: 1000
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}

@@ -184,6 +184,7 @@ private fun ConsultaRemotaException.mensaje(): String = when (codigo) {
 }
 
 private fun ErrorInventarioRemoto.mensaje(): String = when (this) {
+    ErrorInventarioRemoto.NoAutorizado -> "Acceso no autorizado. Corrige la credencial de demostración."
     ErrorInventarioRemoto.Conexion -> "Error de conexión. Revisa la red y vuelve a intentarlo."
     ErrorInventarioRemoto.ServidorNoDisponible -> "Servidor no disponible."
     ErrorInventarioRemoto.RespuestaInvalida -> "No se pudo verificar la respuesta del servidor."

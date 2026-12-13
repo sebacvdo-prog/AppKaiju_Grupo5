@@ -21,6 +21,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.appkaiju_grupo5.device.VibracionInventario
+import com.example.appkaiju_grupo5.data.remote.CredencialEft
+import com.example.appkaiju_grupo5.data.remote.ErrorInventarioRemoto
+import com.example.appkaiju_grupo5.viewmodel.InventarioRemotoUiState
 import com.example.appkaiju_grupo5.device.FotoProductoStorage
 import com.example.appkaiju_grupo5.viewmodel.FotoProductoViewModel
 import com.example.appkaiju_grupo5.viewmodel.InventarioRemotoViewModel
@@ -33,11 +36,14 @@ internal fun ProductosRoute(
     viewModel: ProductosViewModel,
     fotoViewModel: FotoProductoViewModel,
     fotos: FotoProductoStorage,
-    remotoViewModel: InventarioRemotoViewModel? = null
+    remotoViewModel: InventarioRemotoViewModel? = null,
+    credencialEft: CredencialEft? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val fotoState by fotoViewModel.uiState.collectAsStateWithLifecycle()
     var consultaVisible by rememberSaveable { mutableStateOf(false) }
+    val credencialConfigurada = credencialEft?.configurada?.collectAsStateWithLifecycle()?.value ?: true
+    val remotoState = remotoViewModel?.uiState?.collectAsStateWithLifecycle()?.value
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { exito ->
         fotoViewModel.finalizarCaptura(exito)
     }
@@ -79,7 +85,7 @@ internal fun ProductosRoute(
             onStockChange = viewModel::cambiarStock,
             onConsultarServidor = remotoViewModel?.let { remoto ->
                 {
-                    remoto.abrir()
+                    if (credencialConfigurada) remoto.abrir()
                     consultaVisible = true
                 }
             }
@@ -88,7 +94,19 @@ internal fun ProductosRoute(
         SnackbarHost(snackbar)
     }
     if (consultaVisible && remotoViewModel != null) {
-        InventarioRemotoDialog(remotoViewModel, onDismiss = { consultaVisible = false })
+        if (credencialEft != null && !credencialConfigurada) {
+            ConfigurarCredencialEftDialog(
+                habilitado = remotoState?.procesando != true,
+                rechazada = remotoState?.error?.motivo == ErrorInventarioRemoto.NoAutorizado ||
+                    (remotoState?.listado as? InventarioRemotoUiState.Error)?.motivo == ErrorInventarioRemoto.NoAutorizado,
+                onGuardar = { valor ->
+                    credencialEft.configurar(valor).also { aceptada -> if (aceptada) remotoViewModel.consultar() }
+                },
+                onDismiss = { consultaVisible = false }
+            )
+        } else {
+            InventarioRemotoDialog(remotoViewModel, onDismiss = { consultaVisible = false })
+        }
     }
     state.editor?.let {
         ProductoEditorDialog(it, state.guardando || fotoState.ocupada, state.error,

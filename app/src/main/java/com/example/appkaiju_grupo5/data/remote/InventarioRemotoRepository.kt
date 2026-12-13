@@ -13,7 +13,8 @@ import java.net.ConnectException
 import java.util.UUID
 
 internal enum class ErrorInventarioRemoto {
-    Conexion, ServidorNoDisponible, RespuestaInvalida, Validacion, NoEncontrado, Conflicto, VersionDesactualizada
+    Conexion, ServidorNoDisponible, RespuestaInvalida, Validacion, NoEncontrado, Conflicto, VersionDesactualizada,
+    NoAutorizado
 }
 
 internal class ConsultaRemotaException(
@@ -61,6 +62,8 @@ internal class InventarioRemotoRepository(private val api: ProductoApiService) {
             throw ConsultaRemotaException(ErrorInventarioRemoto.RespuestaInvalida)
         } catch (_: EOFException) {
             throw ConsultaRemotaException(ErrorInventarioRemoto.RespuestaInvalida)
+        } catch (_: CredencialEftRequeridaException) {
+            throw ConsultaRemotaException(ErrorInventarioRemoto.NoAutorizado)
         } catch (_: IOException) {
             throw ConsultaRemotaException(ErrorInventarioRemoto.Conexion)
         } catch (_: JsonParseException) {
@@ -74,6 +77,7 @@ internal class InventarioRemotoRepository(private val api: ProductoApiService) {
         if (code() == esperado) return this
         val motivo = when (code()) {
             400, 422, 428 -> ErrorInventarioRemoto.Validacion
+            401, 403 -> ErrorInventarioRemoto.NoAutorizado
             404 -> ErrorInventarioRemoto.NoEncontrado
             409 -> ErrorInventarioRemoto.Conflicto
             412 -> ErrorInventarioRemoto.VersionDesactualizada

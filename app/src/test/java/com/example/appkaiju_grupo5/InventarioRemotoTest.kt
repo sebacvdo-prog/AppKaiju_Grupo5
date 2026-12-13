@@ -71,6 +71,14 @@ class InventarioRemotoTest {
         assertEquals(ErrorInventarioRemoto.NoEncontrado, errorDe { repository.consultar(0) })
     }
 
+    @Test fun clasifica401Y403ComoAccesoNoAutorizado() = runTest {
+        val repository = conServidor()
+        for (status in listOf(401, 403)) {
+            server.enqueue(MockResponse().setResponseCode(status))
+            assertEquals(ErrorInventarioRemoto.NoAutorizado, errorDe { repository.consultar(0) })
+        }
+    }
+
     @Test fun rechazaJsonInvalidoYCamposAusentes() = runTest {
         val repository = conServidor()
         encolarJson("{")

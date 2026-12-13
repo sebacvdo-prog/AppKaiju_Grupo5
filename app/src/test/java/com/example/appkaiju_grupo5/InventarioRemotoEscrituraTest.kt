@@ -34,6 +34,26 @@ class InventarioRemotoEscrituraTest {
     private fun viewModel(savedState: SavedStateHandle = SavedStateHandle()) =
         InventarioRemotoViewModel(InventarioRemotoRepository(ClienteInventario.crear(servidor.url("/").toString())), savedState)
 
+    @Test fun rechazoDeAutenticacionConservaElBorradorSinReenviarNiRestaurarUnaEscritura() = runTest {
+        for (status in listOf(401, 403)) {
+            val saved = SavedStateHandle()
+            val vm = viewModel(saved)
+            vm.abrirAlta()
+            vm.cambiarFormulario(formulario)
+            encolarError(status, "no_autorizado")
+            vm.guardar()
+            vm.esperar()
+            solicitud()
+            assertEquals(ErrorInventarioRemoto.NoAutorizado, vm.uiState.value.error!!.motivo)
+            assertEquals(formulario, vm.uiState.value.editor!!.formulario)
+            assertNull(vm.uiState.value.reintento)
+            assertNull(viewModel(saved).uiState.value.reintento)
+            val solicitudes = servidor.requestCount
+            vm.reintentar()
+            assertEquals(solicitudes, servidor.requestCount)
+        }
+    }
+
     @Test fun validaAntesDeRegistrarYRecargaLaListaConfirmada() = runTest {
         val vm = viewModel()
         vm.abrirAlta()

@@ -52,7 +52,7 @@ fun KaijuNavHost(
                     initializer { InventarioRemotoViewModel(repository, createSavedStateHandle()) }
                 })
             }
-            ProductosRoute(productsViewModel, fotoViewModel, app.fotosProducto, remotoViewModel)
+            ProductosRoute(productsViewModel, fotoViewModel, app.fotosProducto, remotoViewModel, app.credencialEft)
         }
         composable(Screen.Profile.route) {
             PerfilScreen(onRegisterClick = {
